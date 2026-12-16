@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Charlie Scan</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Charlie Scan">
+<meta name="theme-color" content="#0c0f12">
+<style>
+/* VOICE: a handheld scanner: dark, fast, one job.
+   IDEA: the viewfinder is the app; a card-stock sheet slides up with what was read.
+   PICTURE: full-screen live camera with an orange square target.
+   COLOUR and TYPE: near-black #0c0f12, white sheet, transit red/orange/green/blue accents; system UI font.
+   LAYOUT: top bar (count, mode), viewfinder, bottom sheet for review, recent scans drawer. */
+:root{--bg:#0c0f12;--ink:#14181c;--card:#fff;--mute:#5d6670;--line:#dfe2e5;--org:#ed8b00;--red:#da291c;--grn:#00843d;--blu:#003da5;--warn:#a35a00}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:#fff;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+.top{position:fixed;inset:0 0 auto;z-index:3;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:linear-gradient(#000a,#0000)}
+.top h1{font-size:18px;margin:0;flex:1}.top h1 small{display:block;font-size:13px;font-weight:400;color:#c9d0d6}
+.chip{font-family:inherit;font-size:14px;font-weight:600;line-height:1;min-height:40px;padding:0 14px;border-radius:99px;border:1px solid #ffffff40;background:#ffffff1a;color:#fff;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--org);border-color:var(--org);color:#111}
+#vf{position:fixed;inset:0;background:#000}
+#vf video{width:100%;height:100%;object-fit:cover}
+.target{position:fixed;left:50%;top:44%;width:min(62vw,300px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:18px;box-shadow:0 0 0 200vmax #0008;z-index:1;pointer-events:none}
+.target::before,.target::after{content:"";position:absolute;inset:-3px;border:4px solid var(--org);border-radius:20px;clip-path:polygon(0 0,28% 0,28% 6px,6px 6px,6px 28%,0 28%,0 72%,6px 72%,6px calc(100% - 6px),28% calc(100% - 6px),28% 100%,72% 100%,72% calc(100% - 6px),calc(100% - 6px) calc(100% - 6px),calc(100% - 6px) 72%,100% 72%,100% 28%,calc(100% - 6px) 28%,calc(100% - 6px) 6px,72% 6px,72% 0,100% 0,100% 100%,0 100%)}
+.target.hit::before{border-color:#3ddc84}
+.hint{position:fixed;left:0;right:0;top:calc(44% + min(31vw,150px) + 18px);text-align:center;z-index:2;color:#e8ecef;font-size:15px;padding:0 24px;text-shadow:0 1px 3px #000}
+.start{position:fixed;inset:0;z-index:4;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:var(--bg)}
+.start svg{width:120px;height:120px}
+.start p{color:#c9d0d6;max-width:32ch;margin:0}
+.big{font-family:inherit;font-size:18px;font-weight:700;min-height:56px;padding:0 28px;border-radius:14px;border:0;background:var(--org);color:#111;cursor:pointer}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);color:var(--ink);border-radius:20px 20px 0 0;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px);transform:translateY(105%);transition:transform .22s ease-out;max-height:88vh;overflow:auto;box-shadow:0 -10px 40px #0007}
+.sheet.on{transform:none}
+.num{font-size:24px;font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums;margin:2px 0 8px}
+.pill{display:inline-block;font-size:13px;font-weight:700;padding:4px 12px;border-radius:99px}
+.pill.std{background:#e6edfb;color:var(--blu)}.pill.tmp{background:#fff1dd;color:var(--warn)}.pill.dup{background:#fbe9e7;color:var(--red)}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.g .w{grid-column:1/-1}
+label{display:block;font-size:13px;font-weight:700;color:var(--mute);margin-bottom:4px}
+input,select{font-family:inherit;font-size:16px;width:100%;min-height:46px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:#f6f7f5;color:var(--ink)}
+.acts{display:flex;gap:10px}.acts button{flex:1;min-height:52px;border-radius:12px;font-family:inherit;font-size:17px;font-weight:700;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.acts .save{background:var(--grn);border-color:var(--grn);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+.toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 70px);transform:translateX(-50%);z-index:6;background:#fff;color:var(--ink);padding:10px 16px;border-radius:12px;font-weight:700;display:none;box-shadow:0 6px 20px #0006;max-width:90vw;text-align:center}
+.toast.on{display:block}.toast.ok{border-left:6px solid var(--grn)}.toast.bad{border-left:6px solid var(--red)}
+.recent{list-style:none;margin:8px 0 0;padding:0}.recent li{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.recent li span:last-child{color:var(--mute);font-size:14px;white-space:nowrap}
+.foot{color:var(--mute);font-size:13px;margin-top:10px}
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:3;display:flex;justify-content:center;gap:10px;padding:12px 14px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(#0000,#000a)}
+h2{font-size:20px;margin:0 0 6px}
+@media(prefers-reduced-motion:reduce){.sheet{transition:none}}
+</style>
+</head>
+<body>
+<div id="vf"><video id="vid" playsinline muted autoplay></video></div>
+<div class="target" id="tg"></div>
+<p class="hint" id="hint">Hold the square barcode inside the frame</p>
+
+<div class="top">
+  <h1>Charlie Scan<small id="count">Loading…</small></h1>
+  <button class="chip" id="quick" aria-pressed="false">Quick save</button>
+  <button class="chip" id="torch" hidden>Light</button>
+</div>
+<div class="bar"><button class="chip" id="showRecent">Recent scans</button><button class="chip" id="exportBtn" hidden>Export Excel</button></div>
+
+<div class="start" id="start">
+  <svg viewBox="0 0 120 120" aria-hidden="true" fill="none" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M24 -6V30H130" stroke="#da291c"/><path d="M42 -6V46H130" stroke="#ed8b00"/><path d="M60 -6V62H130" stroke="#00843d"/><path d="M78 -6V78H130" stroke="#003da5"/>
+    <rect x="16" y="88" width="88" height="26" rx="6" fill="#fff" stroke="none"/>
+  </svg>
+  <h2 style="font-size:28px">Scan Charlie cards</h2>
+  <p>Point the camera at the square barcode on the back of a standard card, or the front of a temporary card.</p>
+  <button class="big" id="go">Start camera</button>
+  <p id="startMsg" style="color:#ffb547"></p>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetT"></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="store.js"></script>
+<script src="zxing-reader.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const t=new Date();return t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate())};
+const digitsOf=raw=>{const m=String(raw??'').replace(/\D/g,'').match(/637001\d{13}/);return m?m[0]:null};
+const fmt=d=>d.slice(0,6)+' '+d.slice(6,10)+' '+d.slice(10,15)+' '+d.slice(15);
+const typeOf=d=>d.slice(6,10)==='4010'?'Temporary Charlie':'Standard Charlie';
+const normLoc=s=>{s=String(s??'').trim();return s?s[0].toUpperCase()+s.slice(1):''};
+const monthLabel=ym=>{if(!ym)return'';const[y,m]=ym.split('-');return new Date(+y,+m-1,1).toLocaleDateString(undefined,{month:'short',year:'numeric'})};
+let prefs={};try{prefs=JSON.parse(localStorage.getItem('charlie-scan-prefs')||'{}')}catch(e){}
+const savePrefs=()=>{try{localStorage.setItem('charlie-scan-prefs',JSON.stringify(prefs))}catch(e){}};
+const store=window.CardStore;
+let session=[];try{session=JSON.parse(sessionStorage.getItem('charlie-session')||'[]')}catch(e){}
+
+const recentOf=t=>store.all().filter(c=>!t||c.type===t).sort((a,b)=>(b.added||0)-(a.added||0))[0]||{};
+const defLoc=()=>prefs.loc||recentOf().loc||'';
+const defExp=t=>prefs['exp_'+t]||recentOf(t).exp||'';
+function updCount(){const a=store.all();$('#count').textContent=a.length+' cards in inventory · '+store.label}
+store.onChange(updCount);
+$('#exportBtn').hidden=!store.canExport;
+
+/* feedback */
+let ac;function beep(ok){try{ac=ac||new AudioContext();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=ok?1320:330;g.gain.value=.08;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+(ok?.09:.25))}catch(e){}if(navigator.vibrate)navigator.vibrate(ok?40:[60,40,60])}
+let tt;function toast(t,k){const el=$('#toast');el.textContent=t;el.className='toast on '+(k||'ok');clearTimeout(tt);tt=setTimeout(()=>el.className='toast',2200)}
+
+/* camera + decode loop */
+let stream=null,track=null,paused=false,lastText='',lastAt=0,Z=null;
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+const OPTS={formats:['DataMatrix'],tryHarder:true,maxNumberOfSymbols:1};
+async function startCam(){
+  $('#startMsg').textContent='';
+  try{
+    Z=ZXingWASM;Z.prepareZXingModule({overrides:{locateFile:(p,pre)=>p.endsWith('.wasm')?new URL('zxing_reader.wasm',location.href).href:pre+p},fireImmediately:true});
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+  }catch(e){$('#startMsg').textContent=e&&e.name==='NotAllowedError'?'Camera permission was refused. Allow camera access for this site in Settings › Safari › Camera, then try again.':'Could not open the camera: '+(e.message||e);return}
+  const v=$('#vid');v.srcObject=stream;await v.play().catch(()=>{});
+  track=stream.getVideoTracks()[0];
+  try{const caps=track.getCapabilities?.()||{};if(caps.torch)$('#torch').hidden=false;if(caps.focusMode?.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+  $('#start').hidden=true;prefs.camOk=1;savePrefs();loop();
+}
+let flip=0;
+async function loop(){
+  const v=$('#vid');
+  if(stream&&!paused&&v.videoWidth){
+    // decode the centre square most of the time (fast), full frame every third pass
+    const W=v.videoWidth,H=v.videoHeight,full=(++flip%3===0),s=Math.min(W,H)*.75;
+    const sx=full?0:(W-s)/2,sy=full?0:(H-s)/2,sw=full?W:s,sh=full?H:s,k=Math.min(1,900/Math.max(sw,sh));
+    cv.width=sw*k;cv.height=sh*k;cx.drawImage(v,sx,sy,sw,sh,0,0,cv.width,cv.height);
+    try{const r=await Z.readBarcodes(cx.getImageData(0,0,cv.width,cv.height),OPTS);const t=r[0]?.text;
+      if(t&&!(t===lastText&&Date.now()-lastAt<2500)){lastText=t;lastAt=Date.now();onScan(t)}}catch(e){}
+  }
+  setTimeout(loop,stream&&!paused?90:250);
+}
+function flash(){const t=$('#tg');t.classList.add('hit');setTimeout(()=>t.classList.remove('hit'),500)}
+
+function onScan(text){
+  const d=digitsOf(text);
+  if(!d){beep(false);toast('Not a Charlie card barcode','bad');return}
+  flash();
+  const ex=store.get(d);
+  if(ex){beep(false);paused=true;showDup(ex);return}
+  beep(true);
+  const type=typeOf(d);
+  if($('#quick').getAttribute('aria-pressed')==='true'){save({id:d,num:fmt(d),type,loc:defLoc(),del:today(),exp:defExp(type),added:Date.now(),src:'Scan'});return}
+  paused=true;showNew(d,type);
+}
+async function save(c){
+  try{await store.add(c)}catch(e){toast('Not saved: '+(e.message||e),'bad');return false}
+  session.unshift({id:c.id,type:c.type,at:Date.now()});session=session.slice(0,200);try{sessionStorage.setItem('charlie-session',JSON.stringify(session))}catch(e){}
+  toast('Saved '+fmt(c.id),'ok');return true}
+
+const sheet=$('#sheet');
+function closeSheet(){sheet.classList.remove('on');paused=false;lastAt=Date.now()}
+function showNew(d,type){
+  sheet.innerHTML=`<span class="pill ${type==='Temporary Charlie'?'tmp':'std'}">${type==='Temporary Charlie'?'Temporary':'Standard'}</span>
+  <div class="num" id="sheetT">${esc(fmt(d))}</div>
+  <form id="f"><div class="g">
+    <div><label for="ty">Type</label><select id="ty"><option>Standard Charlie</option><option>Temporary Charlie</option></select></div>
+    <div><label for="lo">Location</label><input id="lo" list="locs" autocomplete="off"></div>
+    <div><label for="de">Delivery date</label><input id="de" type="date"></div>
+    <div><label for="xp">Expires</label><input id="xp" type="month"></div>
+  </div>
+  <div class="acts"><button type="button" id="skip">Skip</button><button class="save" type="submit">Save card</button></div></form>
+  <datalist id="locs">${[...new Set(store.all().map(c=>c.loc).filter(Boolean))].map(l=>`<option value="${esc(l)}">`).join('')}</datalist>`;
+  $('#ty').value=type;$('#lo').value=defLoc();$('#de').value=today();$('#xp').value=defExp(type);
+  $('#ty').onchange=()=>{const e=defExp($('#ty').value);if(e)$('#xp').value=e};
+  $('#skip').onclick=closeSheet;
+  $('#f').onsubmit=async e=>{e.preventDefault();
+    const c={id:d,num:fmt(d),type:$('#ty').value,loc:normLoc($('#lo').value),del:$('#de').value,exp:$('#xp').value,added:Date.now(),src:'Scan'};
+    prefs.loc=c.loc;if(c.exp)prefs['exp_'+c.type]=c.exp;savePrefs();
+    if(await save(c))closeSheet()};
+  sheet.classList.add('on');
+}
+function showDup(c){
+  sheet.innerHTML=`<span class="pill dup">Already in inventory</span><div class="num" id="sheetT">${esc(fmt(c.id))}</div>
+  <p style="margin:0 0 16px;color:var(--mute)">${esc(c.type)} · ${esc(c.loc||'No location')}${c.exp?' · expires '+esc(monthLabel(c.exp)):''}</p>
+  <div class="acts"><button class="save" id="ok">Keep scanning</button></div>`;
+  $('#ok').onclick=closeSheet;sheet.classList.add('on');
+}
+$('#showRecent').onclick=()=>{paused=true;
+  sheet.innerHTML=`<h2 id="sheetT">Scanned on this phone</h2><p class="foot" style="margin:0">${session.length} card${session.length===1?'':'s'} added since the app was opened.</p>
+  <ul class="recent">${session.slice(0,50).map(s=>`<li><span>${esc(fmt(s.id))}</span><span>${s.type==='Temporary Charlie'?'Temporary':'Standard'} · ${new Date(s.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</span></li>`).join('')||'<li><span>Nothing scanned yet.</span></li>'}</ul>
+  <div class="acts" style="margin-top:16px"><button class="save" id="ok">Back to scanning</button></div>`;
+  $('#ok').onclick=closeSheet;sheet.classList.add('on')};
+$('#quick').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);toast(on?'Quick save on: each new card is saved right away':'Quick save off: review each card before saving','ok')};
+let torchOn=false;$('#torch').onclick=async()=>{torchOn=!torchOn;try{await track.applyConstraints({advanced:[{torch:torchOn}]});$('#torch').setAttribute('aria-pressed',torchOn)}catch(e){}};
+$('#exportBtn').onclick=()=>store.exportXlsx&&store.exportXlsx();
+$('#go').onclick=startCam;
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&stream){stream.getTracks().forEach(t=>t.stop());stream=null;$('#start').hidden=false}else if(!document.hidden&&!stream&&prefs.camOk&&!$('#start').hidden)startCam()});
+updCount();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
