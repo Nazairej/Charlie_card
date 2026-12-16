@@ -103,9 +103,12 @@ let session=[];try{session=JSON.parse(sessionStorage.getItem('charlie-session')|
 
 const recentOf=t=>store.all().filter(c=>!t||c.type===t).sort((a,b)=>(b.added||0)-(a.added||0))[0]||{};
 const defLoc=()=>prefs.loc||recentOf().loc||'';
-const defExp=t=>prefs['exp_'+t]||recentOf(t).exp||'';
+// Barcodes carry no expiry. Fall back to the expiry used for that card type in the production Excel list.
+const EXP_DEFAULT={'Standard Charlie':'2047-02','Temporary Charlie':'2032-03'};
+const defExp=t=>prefs['exp_'+t]||recentOf(t).exp||EXP_DEFAULT[t]||'';
 function updCount(){const a=store.all();$('#count').textContent=a.length+(a.length===1?' card':' cards')+' · '+store.label}
 store.onChange(updCount);
+store.ready&&store.ready.then(async()=>{const miss=store.all().filter(c=>!c.exp);for(const c of miss)await store.add({...c,exp:defExp(c.type)});if(miss.length)toast('Filled in the expiry on '+miss.length+' card'+(miss.length===1?'':'s'),'ok')});
 $('#exportBtn').hidden=!store.canExport;
 
 /* feedback */
@@ -173,7 +176,7 @@ function showNew(d,type){
     <div><label for="ty">Type</label><select id="ty"><option>Standard Charlie</option><option>Temporary Charlie</option></select></div>
     <div><label for="lo">Location</label><input id="lo" list="locs" autocomplete="off"></div>
     <div><label for="de">Delivery date</label><input id="de" type="date"></div>
-    <div><label for="xp">Expires</label><input id="xp" type="month"></div>
+    <div><label for="xp">Expires</label><input id="xp" type="month" required></div>
   </div>
   <div class="acts"><button type="button" id="skip">Skip</button><button class="save" type="submit">Save card</button></div></form>
   <datalist id="locs">${[...new Set(store.all().map(c=>c.loc).filter(Boolean))].map(l=>`<option value="${esc(l)}">`).join('')}</datalist>`;
