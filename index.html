@@ -196,6 +196,10 @@ $('#showRecent').onclick=()=>{paused=true;
   sheet.innerHTML=`<h2 id="sheetT">Scanned on this phone</h2><p class="foot" style="margin:0">${session.length} card${session.length===1?'':'s'} added since the app was opened.</p>
   <ul class="recent">${session.slice(0,50).map(s=>`<li><span>${esc(fmt(s.id))}</span><span>${s.type==='Temporary Charlie'?'Temporary':'Standard'} · ${new Date(s.at).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}</span></li>`).join('')||'<li><span>Nothing scanned yet.</span></li>'}</ul>
   <div class="acts" style="margin-top:16px"><button class="save" id="ok">Back to scanning</button></div>`;
+  const subj=()=>'Charlie cards scanned '+new Date().toLocaleDateString();
+  $('#gmailT').onclick=()=>{keep();if(!store.all().length){toast('No cards to export yet','bad');return}
+    location.href='googlegmail:///co?to='+encodeURIComponent(prefs.email||'')+'&subject='+encodeURIComponent(subj())+'&body='+encodeURIComponent(mailBody())};
+  $('#copyT').onclick=()=>{navigator.clipboard.writeText(mailBody()).then(()=>toast('List copied: paste it into any email or message','ok'),()=>toast('Could not copy','bad'))};
   $('#ok').onclick=closeSheet;sheet.classList.add('on')};
 $('#quick').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';e.currentTarget.setAttribute('aria-pressed',on);toast(on?'Quick save on: each new card is saved right away':'Quick save off: review each card before saving','ok')};
 let torchOn=false;$('#torch').onclick=async()=>{torchOn=!torchOn;try{await track.applyConstraints({advanced:[{torch:torchOn}]});$('#torch').setAttribute('aria-pressed',torchOn)}catch(e){}};
@@ -216,7 +220,9 @@ $('#exportBtn').onclick=()=>{paused=true;
   <label for="em">Send to email</label><input id="em" type="email" autocomplete="email" inputmode="email" placeholder="name@example.com">
   <div class="acts" style="margin-top:14px;flex-direction:column">
     <button class="save" id="mailX">Email the Excel file</button>
-    <button id="mailT">Email the list as text</button>
+    <button id="mailT">Email the list as text (Mail app)</button>
+    <button id="gmailT">Email the list with the Gmail app</button>
+    <button id="copyT">Copy the list</button>
     <button id="saveX">Save or share Excel file</button>
     <button id="ok">Back to scanning</button>
   </div>
