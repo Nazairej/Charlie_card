@@ -19,6 +19,7 @@
    LAYOUT: top bar (count, mode), viewfinder, bottom sheet for review, recent scans drawer. */
 :root{--bg:#0c0f12;--ink:#14181c;--card:#fff;--mute:#5d6670;--line:#dfe2e5;--org:#ed8b00;--red:#da291c;--grn:#00843d;--blu:#003da5;--warn:#a35a00}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
 html,body{margin:0;height:100%;background:var(--bg);color:#fff;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
 .top{position:fixed;inset:0 0 auto;z-index:3;display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;background:linear-gradient(#000a,#0000)}
 .top h1{font-size:18px;margin:0;flex:1}.top h1 small{display:block;font-size:13px;font-weight:400;color:#c9d0d6}
@@ -102,7 +103,7 @@ let session=[];try{session=JSON.parse(sessionStorage.getItem('charlie-session')|
 const recentOf=t=>store.all().filter(c=>!t||c.type===t).sort((a,b)=>(b.added||0)-(a.added||0))[0]||{};
 const defLoc=()=>prefs.loc||recentOf().loc||'';
 const defExp=t=>prefs['exp_'+t]||recentOf(t).exp||'';
-function updCount(){const a=store.all();$('#count').textContent=a.length+' cards in inventory · '+store.label}
+function updCount(){const a=store.all();$('#count').textContent=a.length+(a.length===1?' card':' cards')+' · '+store.label}
 store.onChange(updCount);
 $('#exportBtn').hidden=!store.canExport;
 
@@ -114,7 +115,12 @@ let tt;function toast(t,k){const el=$('#toast');el.textContent=t;el.className='t
 let stream=null,track=null,paused=false,lastText='',lastAt=0,Z=null;
 const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
 const OPTS={formats:['DataMatrix'],tryHarder:true,maxNumberOfSymbols:1};
+let starting=false;
 async function startCam(){
+  if(starting||stream)return;starting=true;$('#go').disabled=true;$('#go').textContent='Starting…';
+  try{await startCamInner()}finally{starting=false;$('#go').disabled=false;$('#go').textContent='Start camera'}
+}
+async function startCamInner(){
   $('#startMsg').textContent='';
   try{
     Z=ZXingWASM;Z.prepareZXingModule({overrides:{locateFile:(p,pre)=>p.endsWith('.wasm')?new URL('zxing_reader.wasm',location.href).href:pre+p},fireImmediately:true});
@@ -123,20 +129,21 @@ async function startCam(){
   const v=$('#vid');v.srcObject=stream;await v.play().catch(()=>{});
   track=stream.getVideoTracks()[0];
   try{const caps=track.getCapabilities?.()||{};if(caps.torch)$('#torch').hidden=false;if(caps.focusMode?.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
-  $('#start').hidden=true;prefs.camOk=1;savePrefs();loop();
+  $('#start').hidden=true;prefs.camOk=1;savePrefs();if(!looping){looping=true;loop()}
 }
-let flip=0;
+let flip=0,looping=false,busy=false;
 async function loop(){
+  if(busy)return;busy=true;
   const v=$('#vid');
   if(stream&&!paused&&v.videoWidth){
     // decode the centre square most of the time (fast), full frame every third pass
     const W=v.videoWidth,H=v.videoHeight,full=(++flip%3===0),s=Math.min(W,H)*.75;
-    const sx=full?0:(W-s)/2,sy=full?0:(H-s)/2,sw=full?W:s,sh=full?H:s,k=Math.min(1,900/Math.max(sw,sh));
-    cv.width=sw*k;cv.height=sh*k;cx.drawImage(v,sx,sy,sw,sh,0,0,cv.width,cv.height);
-    try{const r=await Z.readBarcodes(cx.getImageData(0,0,cv.width,cv.height),OPTS);const t=r[0]?.text;
+    const sx=full?0:(W-s)/2,sy=full?0:(H-s)/2,sw=full?W:s,sh=full?H:s,k=Math.min(1,720/Math.max(sw,sh));
+    try{cv.width=sw*k;cv.height=sh*k;cx.drawImage(v,sx,sy,sw,sh,0,0,cv.width,cv.height);
+    const r=await Z.readBarcodes(cx.getImageData(0,0,cv.width,cv.height),OPTS);const t=r[0]?.text;
       if(t&&!(t===lastText&&Date.now()-lastAt<2500)){lastText=t;lastAt=Date.now();onScan(t)}}catch(e){}
   }
-  setTimeout(loop,stream&&!paused?90:250);
+  busy=false;setTimeout(loop,stream&&!paused?120:300);
 }
 function flash(){const t=$('#tg');t.classList.add('hit');setTimeout(()=>t.classList.remove('hit'),500)}
 
